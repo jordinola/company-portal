@@ -1,0 +1,20 @@
+# .NET
+bin/
+obj/
+TestResults/
+*.user
+
+# Frontend
+node_modules/
+dist/
+.angular/
+coverage/
+
+# IDEs and OS
+.vs/
+.idea/
+.DS_Store
+
+# Local secrets
+.env
+.env.*

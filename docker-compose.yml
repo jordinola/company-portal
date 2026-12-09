@@ -1,0 +1,14 @@
+services:
+  api:
+    build: ./backend
+    ports:
+      # Loopback only. Binding both addresses also works on macOS, where AirPlay holds *:5000.
+      - "127.0.0.1:5000:5000"
+      - "[::1]:5000:5000"
+
+  web:
+    build: ./frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - api
