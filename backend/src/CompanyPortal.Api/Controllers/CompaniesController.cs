@@ -17,8 +17,16 @@ public class CompaniesController(ICompanyService companyService) : ControllerBas
         [FromQuery, StringLength(MaxQueryLength)] string? name,
         [FromQuery, StringLength(MaxQueryLength)] string? domain,
         [FromQuery, StringLength(MaxQueryLength)] string? search,
-        CancellationToken cancellationToken) =>
-        Ok(await companyService.ListAsync(new CompanyQuery(name, domain, search), cancellationToken));
+        [FromQuery] CompanySortField? sortBy,
+        [FromQuery] SortDirection sortDirection = SortDirection.Asc,
+        [FromQuery, Range(1, int.MaxValue)] int page = 1,
+        [FromQuery, Range(1, CompanyQuery.MaxPageSize)] int pageSize = CompanyQuery.DefaultPageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new CompanyQuery(name, domain, search, sortBy, sortDirection, page, pageSize);
+
+        return Ok(await companyService.ListAsync(query, cancellationToken));
+    }
 
     [HttpGet("{id}", Name = "GetCompany")]
     [ProducesResponseType<CompanyResponse>(StatusCodes.Status200OK, "application/json")]
@@ -28,10 +36,15 @@ public class CompaniesController(ICompanyService companyService) : ControllerBas
     {
         var company = await companyService.GetByIdAsync(id, cancellationToken);
 
-        return company is null
-            ? Problem(statusCode: StatusCodes.Status404NotFound, detail: $"No company has the id '{id}'.")
-            : Ok(company);
+        return company is null ? CompanyNotFound(id) : Ok(company);
     }
+
+    [HttpDelete("{id}", Name = "DeleteCompany")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
+        await companyService.DeleteAsync(id, cancellationToken) ? NoContent() : CompanyNotFound(id);
 
     [HttpPost(Name = "CreateCompany")]
     [Consumes("application/json")]
@@ -57,4 +70,7 @@ public class CompaniesController(ICompanyService companyService) : ControllerBas
 
         return ValidationProblem(ModelState);
     }
+
+    private ObjectResult CompanyNotFound(Guid id) =>
+        Problem(statusCode: StatusCodes.Status404NotFound, detail: $"No company has the id '{id}'.");
 }

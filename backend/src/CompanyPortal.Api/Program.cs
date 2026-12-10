@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using CompanyPortal.Api;
 using CompanyPortal.Application;
@@ -11,13 +12,22 @@ builder.Services
     .AddControllers(options =>
         options.ModelMetadataDetailsProviders.Add(new SystemTextJsonValidationMetadataProvider()))
     .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = InvalidRequestResponse.Create)
-    .AddJsonOptions(options => options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+    .AddJsonOptions(options => ConfigureJson(options.JsonSerializerOptions));
 
-// The OpenAPI generator reads these options. Strict numbers keep the contract from typing them as "number or string".
-builder.Services.ConfigureHttpJsonOptions(options =>
-    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
+// The OpenAPI generator reads these options.
+builder.Services.ConfigureHttpJsonOptions(options => ConfigureJson(options.SerializerOptions));
 
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options =>
+{
+    options.AddSchemaTransformer<EnumSchemaTransformer>();
+
+    // The generated client sends the last content type listed, and "application/*+json" isn't a real one.
+    options.AddOperationTransformer((operation, _, _) =>
+    {
+        operation.RequestBody?.Content?.Remove("application/*+json");
+        return Task.CompletedTask;
+    });
+});
 builder.Services.AddProblemDetails();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
@@ -26,7 +36,7 @@ builder.Services.AddInfrastructure();
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
     .WithOrigins(allowedOrigins)
-    .WithMethods(HttpMethods.Get, HttpMethods.Post)
+    .WithMethods(HttpMethods.Get, HttpMethods.Post, HttpMethods.Delete)
     .WithHeaders("Content-Type")));
 
 var app = builder.Build();
@@ -44,3 +54,11 @@ if (app.Configuration.GetValue<bool>("Swagger:Enabled"))
 app.MapControllers();
 
 app.Run();
+
+// Strict numbers keep the contract from typing them as "number or string";
+// the enum converter makes it list "name", "domain" and so on instead of integers.
+static void ConfigureJson(JsonSerializerOptions options)
+{
+    options.NumberHandling = JsonNumberHandling.Strict;
+    options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+}

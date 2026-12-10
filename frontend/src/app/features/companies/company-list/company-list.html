@@ -1,0 +1,113 @@
+<div class="toolbar">
+  <h2 tabindex="-1">
+    Companies
+    @if (data(); as list) {
+      ({{ list.totalCount }})
+    }
+  </h2>
+  <label>
+    Search
+    <input id="company-search" type="search" maxlength="100" (input)="onSearch($event)" />
+  </label>
+</div>
+
+@if (deleteError()) {
+  <p class="error" role="alert">{{ deleteError() }}</p>
+}
+
+@if (result.error()) {
+  <div role="alert">
+    <p class="error">Could not load companies.</p>
+    <button type="button" (click)="result.reload()">Retry</button>
+  </div>
+} @else if (data(); as list) {
+  @if (list.totalCount === 0) {
+    <p>
+      @if (search()) {
+        No companies match "{{ search() }}".
+      } @else {
+        No companies yet.
+      }
+    </p>
+  } @else {
+    <div class="table-scroll" [attr.aria-busy]="result.isLoading() ? true : null">
+      <table>
+        <thead>
+          <tr>
+            @for (column of columns; track column.field) {
+              @let sorted = ariaSort(column.field);
+              <th scope="col" [attr.aria-sort]="sorted">
+                <button
+                  type="button"
+                  class="sort"
+                  [attr.aria-label]="column.label"
+                  (click)="sort(column.field)"
+                >
+                  {{ column.label }}
+                  <span aria-hidden="true">{{
+                    sorted === 'ascending' ? '▲' : sorted === 'descending' ? '▼' : '↕'
+                  }}</span>
+                </button>
+              </th>
+            }
+            <th scope="col">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (company of list.items; track company.id) {
+            <tr>
+              <th scope="row">{{ company.name }}</th>
+              <td>
+                <a [href]="company.websiteUrl" target="_blank" rel="noopener noreferrer">{{
+                  company.domain
+                }}</a>
+              </td>
+              <td>{{ company.createdAt | date: 'mediumDate' }}</td>
+              <td class="actions">
+                @if (confirmingId() === company.id) {
+                  @let deleting = deletingId() === company.id;
+                  <span>Delete?</span>
+                  <button
+                    type="button"
+                    class="danger"
+                    data-confirm
+                    [disabled]="deleting"
+                    (click)="delete(company)"
+                  >
+                    Yes
+                  </button>
+                  <button type="button" [disabled]="deleting" (click)="cancelDelete(company)">
+                    Cancel
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Delete ' + company.name"
+                    [attr.data-delete]="company.id"
+                    (click)="askToDelete(company)"
+                  >
+                    Delete
+                  </button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    @if (pageCount() > 1) {
+      <nav aria-label="Pages">
+        <button type="button" [disabled]="page() === 1" (click)="page.set(page() - 1)">
+          ‹ Previous
+        </button>
+        <span>Page {{ page() }} of {{ pageCount() }}</span>
+        <button type="button" [disabled]="page() >= pageCount()" (click)="page.set(page() + 1)">
+          Next ›
+        </button>
+      </nav>
+    }
+  }
+} @else {
+  <p role="status">Loading…</p>
+}

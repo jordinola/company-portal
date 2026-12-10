@@ -103,6 +103,56 @@ public sealed class CompanyServiceTests : IDisposable
         Assert.Equal(["Acme Europe"], list.Items.Select(c => c.Name));
     }
 
+    [Fact]
+    public async Task ListAsync_NoSortBy_NewestFirst()
+    {
+        await Create("Acme", "https://acme.com");
+        await Task.Delay(5);
+        await Create("Globex", "https://globex.com");
+
+        var list = await List(new CompanyQuery());
+
+        Assert.Equal(["Globex", "Acme"], list.Items.Select(c => c.Name));
+        Assert.Equal((1, 10), (list.Page, list.PageSize));
+    }
+
+    [Fact]
+    public async Task ListAsync_SearchWithoutSortBy_KeepsRelevanceOrder()
+    {
+        await Create("Zeta Acme", "https://zetaacme.com");
+        await Create("Acme", "https://acme.com");
+
+        var list = await List(new CompanyQuery(Search: "acme"));
+
+        Assert.Equal(["Acme", "Zeta Acme"], list.Items.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task ListAsync_SearchWithSortBy_SortsMatchesOnly()
+    {
+        await Create("Acme", "https://acme.com");
+        await Create("Zeta Acme", "https://zetaacme.com");
+        await Create("Globex", "https://globex.com");
+
+        var list = await List(new CompanyQuery(
+            Search: "acme", SortBy: CompanySortField.Name, SortDirection: SortDirection.Desc));
+
+        Assert.Equal(["Zeta Acme", "Acme"], list.Items.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task ListAsync_SearchSecondPage_PagesAfterRanking()
+    {
+        await Create("Zeta Acme", "https://zetaacme.com");
+        await Create("Acme", "https://acme.com");
+        await Create("Globex", "https://globex.com");
+
+        var list = await List(new CompanyQuery(Search: "acme", Page: 2, PageSize: 1));
+
+        Assert.Equal(["Zeta Acme"], list.Items.Select(c => c.Name));
+        Assert.Equal(2, list.TotalCount);
+    }
+
     private Task<CompanyPortal.Application.Common.Result<CompanyResponse>> Create(string name, string url) =>
         _service.CreateAsync(new CreateCompanyRequest { Name = name, WebsiteUrl = url }, CancellationToken.None);
 

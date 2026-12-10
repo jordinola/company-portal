@@ -2,8 +2,6 @@
 
 A .NET 10 Web API for managing companies, with an Angular 22 frontend.
 
-> Current state: the company API is complete. The frontend is not built yet.
-
 ## Run with Docker
 
 Needs only Docker.
@@ -41,6 +39,10 @@ npm start
 
 Open http://localhost:4200. Requests to `/api` are forwarded to the backend.
 
+## Web UI
+
+http://localhost:4200 has a form to add a company, showing why a submission was rejected, and a table of stored companies with search, sortable columns, pages of 10 and delete.
+
 ## API
 
 Try it in Swagger UI at http://localhost:5000/swagger.
@@ -50,12 +52,16 @@ Try it in Swagger UI at http://localhost:5000/swagger.
 | `POST /api/companies` | 201, `Location` header | 400 |
 | `GET /api/companies` | 200 | 400 |
 | `GET /api/companies/{id}` | 200 | 400 (not a GUID), 404 |
+| `DELETE /api/companies/{id}` | 204 | 400 (not a GUID), 404 |
 
-`GET /api/companies` takes three optional parameters, which combine:
+`GET /api/companies` takes optional parameters, which combine:
 
 - `name`: partial company name, ignoring case and accents
 - `domain`: partial website domain, so `example.com` finds `www.example.com`
 - `search`: matches name or domain, ignores accents, tolerates small typos, and orders by relevance (otherwise newest first). Domain endings such as `.com` only count if the term includes a dot
+- `sortBy`: `name`, `domain` or `createdAt`, replacing the default order
+- `sortDirection`: `asc` (default) or `desc`
+- `page` (from 1) and `pageSize` (1 to 100, default 10)
 
 ```bash
 # Create (201)
@@ -77,11 +83,17 @@ curl -i 'http://localhost:5000/api/companies?name=acme&domain=acme.com'
 # Search (200)
 curl -i 'http://localhost:5000/api/companies?search=widgts'
 
+# Sort and page (200)
+curl -i 'http://localhost:5000/api/companies?sortBy=name&sortDirection=desc&page=1&pageSize=5'
+
+# Delete, using an id from the responses above (204, or 404 if unknown)
+curl -i -X DELETE http://localhost:5000/api/companies/00000000-0000-0000-0000-000000000000
+
 # One company, using an id from the responses above (200, or 404 if unknown)
 curl -i http://localhost:5000/api/companies/00000000-0000-0000-0000-000000000000
 ```
 
-A list looks like `{"items": [...], "totalCount": 1}`. No matches is a 200 with an empty `items`.
+A list looks like `{"items": [...], "totalCount": 1, "page": 1, "pageSize": 10}`, where `totalCount` counts every match. No matches is a 200 with an empty `items`.
 
 Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457), with validation messages by field:
 
@@ -119,7 +131,12 @@ It makes no network calls, so it is fast and predictable. The known limit: brand
 ## Design notes
 
 - **Storage** is in memory, behind `ICompanyRepository`. A database means writing one new implementation and changing its registration. Data is lost on restart.
-- **Contracts:** each backend build writes `backend/openapi.json`, which the frontend will generate its TypeScript from.
+- **Contracts:** each backend build writes `backend/openapi.json`, and the frontend's types and API calls are generated from it with `ng-openapi-gen`, so a renamed field becomes a compile error. After changing the API:
+
+  ```bash
+  dotnet build backend/CompanyPortal.slnx
+  cd frontend && npm run generate:api   # npm run check:api fails if the generated code is stale
+  ```
 - **CORS** allows only the origins in `Cors:AllowedOrigins`. It restricts browsers; it is not access control.
 - **Authentication** is not part of the exercise. It would be added with JWT bearer tokens: reads stay public, creating a company requires a signed-in user.
 

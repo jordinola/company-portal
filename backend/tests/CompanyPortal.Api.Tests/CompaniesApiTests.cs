@@ -200,6 +200,64 @@ public sealed class CompaniesApiTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Delete_ExistingCompany_Returns204AndRemovesIt()
+    {
+        var location = (await Post("Acme", "https://acme.com")).Headers.Location!;
+
+        var response = await _client.DeleteAsync(location);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync(location)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Delete_UnknownId_ReturnsProblemDetails404()
+    {
+        var response = await _client.DeleteAsync($"/api/companies/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Delete_NotAGuid_Returns400()
+    {
+        var response = await _client.DeleteAsync("/api/companies/not-a-guid");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Get_SortAndPageParameters_ReturnsThatPage()
+    {
+        await Post("Acme", "https://acme.com");
+        await Post("Globex", "https://globex.com");
+        await Post("Initech", "https://initech.com");
+
+        var body = await Json(await _client.GetAsync("/api/companies?sortBy=name&sortDirection=desc&page=2&pageSize=1"));
+
+        Assert.Equal("Globex", body.GetProperty("items")[0].GetProperty("name").GetString());
+        Assert.Equal(1, body.GetProperty("items").GetArrayLength());
+        Assert.Equal(2, body.GetProperty("page").GetInt32());
+        Assert.Equal(1, body.GetProperty("pageSize").GetInt32());
+        Assert.Equal(3, body.GetProperty("totalCount").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("page", "0")]
+    [InlineData("pageSize", "0")]
+    [InlineData("pageSize", "101")]
+    [InlineData("page", "abc")]
+    [InlineData("sortBy", "colour")]
+    [InlineData("sortDirection", "up")]
+    public async Task Get_InvalidPagingOrSorting_Returns400OnThatParameter(string parameter, string value)
+    {
+        var response = await _client.GetAsync($"/api/companies?{parameter}={value}");
+
+        Assert.Equal([parameter], await ErrorKeys(response));
+    }
+
     private Task<HttpResponseMessage> Post(string name, string websiteUrl) =>
         _client.PostAsJsonAsync("/api/companies", new { name, websiteUrl });
 
