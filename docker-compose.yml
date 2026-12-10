@@ -1,6 +1,8 @@
 services:
   api:
     build: ./backend
+    environment:
+      - Swagger__Enabled=true
     ports:
       # Loopback only. Binding both addresses also works on macOS, where AirPlay holds *:5000.
       - "127.0.0.1:5000:5000"

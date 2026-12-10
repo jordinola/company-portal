@@ -2,7 +2,7 @@
 
 A .NET 10 Web API for managing companies, with an Angular 22 frontend.
 
-> Current state: project scaffolding. No company features yet.
+> Current state: the company API is complete. The frontend is not built yet.
 
 ## Run with Docker
 
@@ -40,6 +40,88 @@ npm start
 ```
 
 Open http://localhost:4200. Requests to `/api` are forwarded to the backend.
+
+## API
+
+Try it in Swagger UI at http://localhost:5000/swagger.
+
+| Request | Success | Errors |
+|---|---|---|
+| `POST /api/companies` | 201, `Location` header | 400 |
+| `GET /api/companies` | 200 | 400 |
+| `GET /api/companies/{id}` | 200 | 400 (not a GUID), 404 |
+
+`GET /api/companies` takes three optional parameters, which combine:
+
+- `name`: partial company name, ignoring case and accents
+- `domain`: partial website domain, so `example.com` finds `www.example.com`
+- `search`: matches name or domain, ignores accents, tolerates small typos, and orders by relevance (otherwise newest first). Domain endings such as `.com` only count if the term includes a dot
+
+```bash
+# Create (201)
+curl -i http://localhost:5000/api/companies \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Acme Widgets","websiteUrl":"https://www.acme.com"}'
+
+# Rejected: the name has nothing to do with the website (400)
+curl -i http://localhost:5000/api/companies \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Acme Widgets","websiteUrl":"https://www.example.com"}'
+
+# List (200)
+curl -i http://localhost:5000/api/companies
+
+# Filter (200)
+curl -i 'http://localhost:5000/api/companies?name=acme&domain=acme.com'
+
+# Search (200)
+curl -i 'http://localhost:5000/api/companies?search=widgts'
+
+# One company, using an id from the responses above (200, or 404 if unknown)
+curl -i http://localhost:5000/api/companies/00000000-0000-0000-0000-000000000000
+```
+
+A list looks like `{"items": [...], "totalCount": 1}`. No matches is a 200 with an empty `items`.
+
+Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457), with validation messages by field:
+
+```json
+{
+  "title": "One or more validation errors occurred.",
+  "status": 400,
+  "errors": {
+    "name": ["Company name does not appear to be related to the website domain 'example.com'."]
+  }
+}
+```
+
+## Validation
+
+- **Name:** 3 to 100 characters, ignoring surrounding spaces.
+- **Website URL:** an absolute `http` or `https` URL with a domain name (no IP addresses, no credentials).
+- **Relevance:** the name must match the website's domain.
+
+### How relevance works
+
+The name is lowercased and stripped of accents, punctuation, `the`/`and`/`of` and legal suffixes such as `Inc` or `LLC`. Common words such as `bank` or `global` don't count on their own. It is compared with the main part of the domain (`www.acme-widgets.co.uk` → `acmewidgets`; subdomains are ignored). An exact match passes, and so does any one of these:
+
+| Check | Name → domain |
+|---|---|
+| The domain starts or ends with the whole name (4+ characters) | `Acme` → `getacme.com` |
+| The domain is the name's first word or words (3+ characters) | `Acme Widgets` → `acme.com` |
+| The domain is one of the name's words (4+ characters) | `Bank of Siena` → `siena.it` |
+| The domain starts or ends with the first word (4+ characters) | `Smith Plumbing` → `smithservices.com` |
+| The domain is the name's initials (`&` may be read as `n`) | `International Business Machines` → `ibm.com`, `Johnson & Johnson` → `jnj.com` |
+| The spelling is at least 80% similar (names of 6+ characters) | `Flickr` → `flicker.com` |
+
+It makes no network calls, so it is fast and predictable. The known limit: brands whose domain looks unrelated (`Alphabet` → `abc.xyz`) are rejected. The rule sits behind `INameRelevancePolicy`, so a check that reads the website's content could replace or extend it.
+
+## Design notes
+
+- **Storage** is in memory, behind `ICompanyRepository`. A database means writing one new implementation and changing its registration. Data is lost on restart.
+- **Contracts:** each backend build writes `backend/openapi.json`, which the frontend will generate its TypeScript from.
+- **CORS** allows only the origins in `Cors:AllowedOrigins`. It restricts browsers; it is not access control.
+- **Authentication** is not part of the exercise. It would be added with JWT bearer tokens: reads stay public, creating a company requires a signed-in user.
 
 ## Tests and lint
 
