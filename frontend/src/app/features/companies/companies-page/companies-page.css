@@ -1,0 +1,9 @@
+:host {
+  display: grid;
+  gap: 2.5rem;
+}
+
+/* Lets the table scroll inside its column on narrow screens. */
+section {
+  min-width: 0;
+}

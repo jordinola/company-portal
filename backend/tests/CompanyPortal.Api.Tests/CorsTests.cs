@@ -23,12 +23,20 @@ public class CorsTests(WebApplicationFactory<Program> factory)
         Assert.False(response.Headers.Contains(AllowOrigin));
     }
 
-    private async Task<HttpResponseMessage> Preflight(string origin)
+    [Fact]
+    public async Task Preflight_Delete_IsAllowed()
+    {
+        var response = await Preflight("http://localhost:4200", "DELETE");
+
+        Assert.Contains("DELETE", string.Join(',', response.Headers.GetValues("Access-Control-Allow-Methods")));
+    }
+
+    private async Task<HttpResponseMessage> Preflight(string origin, string method = "POST")
     {
         using var client = factory.CreateClient();
         using var request = new HttpRequestMessage(HttpMethod.Options, "/api/companies");
         request.Headers.Add("Origin", origin);
-        request.Headers.Add("Access-Control-Request-Method", "POST");
+        request.Headers.Add("Access-Control-Request-Method", method);
         request.Headers.Add("Access-Control-Request-Headers", "content-type");
 
         return await client.SendAsync(request);

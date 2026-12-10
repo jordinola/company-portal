@@ -1,0 +1,29 @@
+form {
+  display: grid;
+  gap: 1rem;
+  max-width: 32rem;
+  justify-items: start;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+  width: 100%;
+}
+
+label {
+  font-weight: 600;
+}
+
+.error,
+.success {
+  margin: 0;
+}
+
+.success {
+  color: var(--success);
+}
+
+.success:empty {
+  display: none;
+}

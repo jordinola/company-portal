@@ -1,0 +1,46 @@
+<h2 id="company-form-title">Add a company</h2>
+
+<form [formGroup]="form" (ngSubmit)="submit()" aria-labelledby="company-form-title" novalidate>
+  @let nameError = errorFor('name');
+  <div class="field">
+    <label for="company-name">Company name</label>
+    <input
+      id="company-name"
+      type="text"
+      formControlName="name"
+      autocomplete="organization"
+      [attr.aria-invalid]="nameError ? true : null"
+      [attr.aria-describedby]="nameError ? 'company-name-error' : null"
+    />
+    @if (nameError) {
+      <p id="company-name-error" class="error">{{ nameError }}</p>
+    }
+  </div>
+
+  @let websiteError = errorFor('websiteUrl');
+  <div class="field">
+    <label for="company-website">Website URL</label>
+    <input
+      id="company-website"
+      type="url"
+      formControlName="websiteUrl"
+      placeholder="https://www.example.com"
+      autocomplete="url"
+      [attr.aria-invalid]="websiteError ? true : null"
+      [attr.aria-describedby]="websiteError ? 'company-website-error' : null"
+    />
+    @if (websiteError) {
+      <p id="company-website-error" class="error">{{ websiteError }}</p>
+    }
+  </div>
+
+  @if (formError()) {
+    <p class="error" role="alert">{{ formError() }}</p>
+  }
+
+  <button type="submit" class="primary" [disabled]="submitting()">
+    {{ submitting() ? 'Adding…' : 'Add company' }}
+  </button>
+
+  <p class="success" role="status">{{ successMessage() }}</p>
+</form>

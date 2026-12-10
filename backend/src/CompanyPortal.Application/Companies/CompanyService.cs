@@ -13,6 +13,8 @@ internal sealed partial class CompanyService(
     private const string NameField = "name";
     private const string WebsiteUrlField = "websiteUrl";
 
+    private static readonly CompanySort NewestFirst = new(CompanySortField.CreatedAt, SortDirection.Desc);
+
     public async Task<Result<CompanyResponse>> CreateAsync(
         CreateCompanyRequest request, CancellationToken cancellationToken)
     {
@@ -63,20 +65,48 @@ internal sealed partial class CompanyService(
         return ToResponse(company);
     }
 
+    public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var deleted = await repository.DeleteAsync(id, cancellationToken);
+        if (deleted)
+        {
+            LogCompanyDeleted(id);
+        }
+        else
+        {
+            LogCompanyNotFound(id);
+        }
+
+        return deleted;
+    }
+
     public async Task<CompanyListResponse> ListAsync(CompanyQuery query, CancellationToken cancellationToken)
     {
         var filter = new CompanyFilter(Clean(query.Name), Clean(query.Domain));
-        var companies = await repository.ListAsync(filter, cancellationToken);
-
+        var sort = query.SortBy is { } field ? new CompanySort(field, query.SortDirection) : null;
         var search = Clean(query.Search);
-        if (search is not null)
+
+        var page = search is null
+            ? await repository.ListPageAsync(
+                filter, sort ?? NewestFirst, query.Page, query.PageSize, cancellationToken)
+            : await SearchAsync(filter, search, sort, query, cancellationToken);
+
+        var items = page.Items.Select(ToResponse).ToList();
+        return new CompanyListResponse(items, page.TotalCount, query.Page, query.PageSize);
+    }
+
+    // Relevance is scored here, so searching pages after ranking instead of in the repository.
+    private async Task<CompanyPage> SearchAsync(
+        CompanyFilter filter, string search, CompanySort? sort, CompanyQuery query, CancellationToken cancellationToken)
+    {
+        var matches = CompanySearchRanker.Rank(await repository.ListAsync(filter, cancellationToken), search);
+        if (sort is not null)
         {
-            companies = CompanySearchRanker.Rank(companies, search);
-            LogSearchRun(search, companies.Count);
+            matches = matches.SortedBy(sort).ToList();
         }
 
-        var items = companies.Select(ToResponse).ToList();
-        return new CompanyListResponse(items, items.Count);
+        LogSearchRun(search, matches.Count);
+        return CompanyPage.From(matches, query.Page, query.PageSize);
     }
 
     private static string? Clean(string? value) =>
@@ -87,6 +117,9 @@ internal sealed partial class CompanyService(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Company created: {CompanyId} ({Domain})")]
     private partial void LogCompanyCreated(Guid companyId, string domain);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Company deleted: {CompanyId}")]
+    private partial void LogCompanyDeleted(Guid companyId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Company submission rejected. Invalid fields: {Fields}")]
     private partial void LogSubmissionRejected(IEnumerable<string> fields);
