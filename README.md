@@ -41,7 +41,25 @@ Open http://localhost:4200. Requests to `/api` are forwarded to the backend.
 
 ## Web UI
 
-http://localhost:4200 has a form to add a company, showing why a submission was rejected, and a table of stored companies with search, sortable columns, pages of 10 and delete.
+An Angular app at http://localhost:4200, with one page for adding and browsing companies.
+
+### Add a company
+
+Enter a company name and website URL. The form checks for missing values, name length (3 to 100 characters), URL length (up to 2048) and a leading `http://` or `https://`. The API checks everything else, including [relevance](#how-relevance-works), and its message appears under the field it rejected. After a successful submission the form clears and the list returns to page 1.
+
+### Browse companies
+
+The table shows each company's name, website and date added, 10 per page, newest first. The heading shows the total count.
+
+- **Search** runs 300 ms after you stop typing and orders results by relevance.
+- **Sort** by clicking a column header. Click it again to reverse the order. A new search clears the sort.
+- **Delete** asks for confirmation in the row.
+
+If the list fails to load, a Retry button appears.
+
+### Accessibility
+
+Form errors are linked to their fields, and focus moves to the first invalid one. Sorted columns set `aria-sort`, and keyboard focus is kept when delete buttons are swapped for the confirmation.
 
 ## API
 
@@ -138,7 +156,7 @@ It makes no network calls, so it is fast and predictable. The known limit: brand
   cd frontend && npm run generate:api   # npm run check:api fails if the generated code is stale
   ```
 - **CORS** allows only the origins in `Cors:AllowedOrigins`. It restricts browsers; it is not access control.
-- **Authentication** is not part of the exercise. It would be added with JWT bearer tokens: reads stay public, creating a company requires a signed-in user.
+- **Authentication** is not part of the exercise. It would be added with JWT bearer tokens: reads stay public, creating or deleting a company requires a signed-in user.
 
 ## Tests and lint
 
@@ -161,7 +179,10 @@ backend/
     CompanyPortal.Domain/          entities and business rules
     CompanyPortal.Infrastructure/  storage
   tests/
-frontend/                          Angular app
+frontend/
+  src/app/
+    core/api/                      API client generated from openapi.json
+    features/companies/            page, form, list and CompanyService
 ```
 
 Dependencies point inward: Api → Application → Domain, with Infrastructure implementing Application's interfaces.
